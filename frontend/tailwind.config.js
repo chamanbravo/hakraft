@@ -1,0 +1,60 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        surface: '#F4F3EF',
+        ink: '#16151A',
+        muted: '#5E5C57',
+        card: '#FFFFFF',
+        cardBorder: '#E4E2DC',
+        controlBorder: '#D6D4CE',
+        accent: '#4338CA',
+        accentLight: '#A5B4FC',
+        headerBg: '#16151A',
+        headerSub: '#A8A6A0',
+        headerPillBorder: '#3A3840',
+        disabledFill: '#F4F3EF',
+        disabledText: '#B8B6B0',
+        tagMutedBg: '#F1F0EC',
+        tagHotBg: '#FFEDD5',
+        tagHotText: '#9A3412',
+        alertBg: '#FEF2F2',
+        alertBorder: '#FECACA',
+        alertText: '#991B1B',
+        okBg: '#DCFCE7',
+        okText: '#166534',
+        focusRing: '#818CF8',
+      },
+      fontFamily: {
+        sans: [
+          'Inter',
+          'ui-sans-serif',
+          'system-ui',
+          '-apple-system',
+          'Segoe UI',
+          'Roboto',
+          'Helvetica',
+          'Arial',
+          'sans-serif',
+        ],
+        heading: ['"Space Grotesk"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+      },
+      borderRadius: {
+        card: '16px',
+        panel: '20px',
+        control: '12px',
+        button: '14px',
+      },
+      maxWidth: {
+        page: '1160px',
+      },
+      letterSpacing: {
+        tagwide: '0.06em',
+        eyebrow: '0.14em',
+      },
+    },
+  },
+  plugins: [],
+};

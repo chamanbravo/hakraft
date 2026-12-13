@@ -1,11 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './index.css';
 
 function Placeholder(): JSX.Element {
   return (
-    <main style={{ fontFamily: 'system-ui', padding: 32 }}>
-      <h1>Concert Booking</h1>
-      <p>Frontend scaffold. UI lands in a later commit.</p>
+    <main className="mx-auto max-w-page px-8 pt-14">
+      <p className="text-xs font-semibold uppercase tracking-eyebrow text-accent">
+        Concert booking
+      </p>
+      <h1 className="mt-2 font-heading text-4xl font-bold text-ink">
+        Frontend scaffold
+      </h1>
+      <p className="mt-2 text-muted">UI lands in a later commit.</p>
     </main>
   );
 }
