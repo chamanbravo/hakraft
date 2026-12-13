@@ -11,6 +11,7 @@ function main(): void {
 
   const app = createApp({
     env,
+    db: handle.db,
     logger,
     isDbReady: async () => {
       try {
