@@ -31,3 +31,36 @@ export class RateLimitError extends AppError {
     super('RATE_LIMITED', 429, 'Too many requests.');
   }
 }
+
+export class IdempotencyConflictError extends AppError {
+  constructor() {
+    super(
+      'IDEMPOTENCY_CONFLICT',
+      409,
+      'Idempotency key has already been used with a different request payload.',
+    );
+  }
+}
+
+export interface InventoryShortage {
+  ticketTierId: number;
+  requested: number;
+  available: number;
+}
+
+export class InsufficientInventoryError extends AppError {
+  constructor(shortages: InventoryShortage[]) {
+    super('INSUFFICIENT_INVENTORY', 409, 'Requested quantity exceeds availability.', {
+      shortages,
+    });
+  }
+}
+
+export class PaymentDeclinedError extends AppError {
+  constructor(reason: string, bookingPayload: ErrorDetails) {
+    super('PAYMENT_FAILED', 422, 'Payment was declined.', {
+      reason,
+      booking: bookingPayload,
+    });
+  }
+}
