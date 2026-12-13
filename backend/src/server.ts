@@ -1,16 +1,25 @@
 import type { Server } from 'node:http';
 import { createApp } from './app.ts';
 import { loadEnv } from './config/env.ts';
+import { createDbHandle } from './db/index.ts';
 import { createLogger } from './shared/logger.ts';
 
 function main(): void {
   const env = loadEnv();
   const logger = createLogger(env.LOG_LEVEL);
+  const handle = createDbHandle(env.DATABASE_URL);
 
   const app = createApp({
     env,
     logger,
-    isDbReady: async () => true,
+    isDbReady: async () => {
+      try {
+        await handle.sql`SELECT 1`;
+        return true;
+      } catch {
+        return false;
+      }
+    },
   });
 
   const server: Server = app.listen(env.PORT, () => {
@@ -21,7 +30,13 @@ function main(): void {
     logger.info({ signal }, 'shutting down');
     server.close((err) => {
       if (err) logger.error({ err }, 'server close failed');
-      process.exit(0);
+      handle
+        .close()
+        .then(() => process.exit(0))
+        .catch((closeErr: unknown) => {
+          logger.error({ err: closeErr }, 'db close failed');
+          process.exit(1);
+        });
     });
     setTimeout(() => {
       logger.error('forced exit after 10s');
