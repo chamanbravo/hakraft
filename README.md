@@ -19,41 +19,28 @@ End-to-end concert ticket booking app. Three ticket tiers (VIP $100, Front Row $
 
 ---
 
-## Evaluation criteria answers
-
-The PDF names six things it evaluates. Here is where to look for each.
-
-- **Code clarity.** Strict TypeScript on both sides, including `exactOptionalPropertyTypes` and `noUncheckedIndexedAccess`. Zero `any` in the source. Named exports. Comments only where the reason is not obvious. One module does real work: `backend/src/modules/bookings/booking.service.ts`. The rest is thin. Central error middleware means every handler is `try { ... } catch (err) { next(err) }` and never repeats response wiring.
-- **Correctness.** Four-layer no-overbooking contract: row-level `FOR UPDATE`, deterministic lock order, `CHECK (available_quantity >= 0)`, and `UNIQUE (user_id, idempotency_key)` plus a request fingerprint. Proven against real Postgres by `backend/tests/integration/`: 8 tests across 5 files, including 20 parallel requests on VIP=1 that produce exactly one winner. Full proof in [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md) section Concurrency.
-- **Trade-off thinking.** Every non-obvious call is named and defended. See the [Trade-offs and decisions](#trade-offs-and-decisions) section and the three design-intent docs. Each doc is explicit about implemented versus would-do. No Redis, no microservices, no data-access layer that passes straight through to Drizzle.
-- **Availability and reliability.** Design intent for 99.99%: Multi-AZ Postgres, 3 or more stateless app replicas across 2 or more AZs, rolling deploys gated on the implemented `/api/health/ready` probe and graceful shutdown, Pino logs shipped to an aggregator, Prometheus metrics, OpenTelemetry traces, SLO alerting, and point-in-time backups with monthly restore drills. Four nines is 52 min/yr. The budget breakdown is in [`docs/RELIABILITY.md`](docs/RELIABILITY.md).
-- **User experience.** The SPA covers every state the API can produce: loading, empty, confirmation, and the error paths for sold-out with live refresh, payment-declined with clear-on-edit, and rate-limited. The idempotency key sticks across submit retries, so accidental double-clicks collapse to one booking server-side. The UI uses real `button`s with ARIA labels, an `aria-live` count on the stepper, a segmented control with `aria-pressed`, visible 3px focus rings, 48x48 touch targets, and text contrast of 4.5:1 or better. The layout is responsive from 375 px up. The order panel stacks under the tiers at narrow widths.
-- **Documentation.** `docs/` carries one file per concern: architecture, database, API, scalability, reliability, and performance. `CLAUDE.md` holds contributor invariants. Each doc separates implemented from aspirational and avoids restating the code.
-
----
-
 ## Requirements traceability
 
 Every line of the PDF spec mapped to where it lives in the code (functional) or where it is discussed (non-functional).
 
 ### Functional (implemented)
 
-| Requirement | How it is achieved |
-| --- | --- |
-| **Ticket catalog and tiers: VIP, Front Row, GA** | `ticket_tiers` table (name UNIQUE, CHECK price_cents > 0). Three rows seeded by `backend/src/db/seed.ts`. |
-| **Pricing: VIP $100 / Front Row $50 / GA $10** | Seeded as `priceCents: 10_000 / 5_000 / 1_000`. Prices are read from the DB inside the reservation transaction, so the client cannot influence them. |
-| **Availability: view all available tickets and per-tier quantities** | `GET /api/tickets/availability` returns `{ ticketTierId, name, priceCents, availableQuantity }` per tier. The SPA renders a card per tier with "N left", "Sold out", or "Selling fast" (≤50) tags. |
-| **Booking UI and API, 1 or more per tier** | `POST /api/bookings` plus `TicketCatalog.tsx`. Zod validates 1 to 10 line items, 1 to 50 quantity each, no duplicate tier IDs. The SPA's 48x48 stepper caps at `min(10, available)`. |
-| **No double-booking** | Four layers (see `docs/DATABASE_DESIGN.md` section Concurrency): row-level `SELECT ... FOR UPDATE` in ascending `ticket_tier_id` order prevents deadlocks; `CHECK (available_quantity >= 0)` at the DB layer stops overbooking; `UNIQUE (user_id, idempotency_key)` collapses duplicate requests; state-guarded `WHERE status='PENDING'` transitions make release at most once. **Proven** by `backend/tests/integration/concurrent-single-tier.spec.ts`: 20 concurrent requests on VIP=1 produce exactly one CONFIRMED booking with inventory at 0. |
-| **Global users, USD display** | `CHECK (currency = 'USD')` pinned on `bookings`. SPA formats via `Intl.NumberFormat('en-US', { currency: 'USD' })`. UTC timestamps server-side so a client in any time zone sees consistent values. No geo-ip gating, no locale fork. |
+| Requirement                                                          | How it is achieved                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ticket catalog and tiers: VIP, Front Row, GA**                     | `ticket_tiers` table (name UNIQUE, CHECK price_cents > 0). Three rows seeded by `backend/src/db/seed.ts`.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Pricing: VIP $100 / Front Row $50 / GA $10**                       | Seeded as `priceCents: 10_000 / 5_000 / 1_000`. Prices are read from the DB inside the reservation transaction, so the client cannot influence them.                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Availability: view all available tickets and per-tier quantities** | `GET /api/tickets/availability` returns `{ ticketTierId, name, priceCents, availableQuantity }` per tier. The SPA renders a card per tier with "N left", "Sold out", or "Selling fast" (≤50) tags.                                                                                                                                                                                                                                                                                                                                                   |
+| **Booking UI and API, 1 or more per tier**                           | `POST /api/bookings` plus `TicketCatalog.tsx`. Zod validates 1 to 10 line items, 1 to 50 quantity each, no duplicate tier IDs. The SPA's 48x48 stepper caps at `min(10, available)`.                                                                                                                                                                                                                                                                                                                                                                 |
+| **No double-booking**                                                | Four layers (see `docs/DATABASE_DESIGN.md` section Concurrency): row-level `SELECT ... FOR UPDATE` in ascending `ticket_tier_id` order prevents deadlocks; `CHECK (available_quantity >= 0)` at the DB layer stops overbooking; `UNIQUE (user_id, idempotency_key)` collapses duplicate requests; state-guarded `WHERE status='PENDING'` transitions make release at most once. **Proven** by `backend/tests/integration/concurrent-single-tier.spec.ts`: 20 concurrent requests on VIP=1 produce exactly one CONFIRMED booking with inventory at 0. |
+| **Global users, USD display**                                        | `CHECK (currency = 'USD')` pinned on `bookings`. SPA formats via `Intl.NumberFormat('en-US', { currency: 'USD' })`. UTC timestamps server-side so a client in any time zone sees consistent values. No geo-ip gating, no locale fork.                                                                                                                                                                                                                                                                                                                |
 
 ### Non-functional (design intent, not wired up, per the PDF's "discuss in the readme")
 
-| Requirement | How it would be achieved | Where discussed |
-| --- | --- | --- |
-| **99.99% availability** | Managed Multi-AZ Postgres primary with synchronous standby (30 to 60 s failover); 3 or more stateless app replicas across 2 or more AZs behind a regional LB; rolling deploys gated on the implemented `/api/health/ready` probe and graceful shutdown; PITR backups with monthly restore drills; Pino logs shipped to an aggregator; Prometheus metrics and OpenTelemetry tracing; SLO-based alerting (not raw error rate). Four nines is about 52 min/yr. Budget breakdown included. | [`docs/RELIABILITY.md`](docs/RELIABILITY.md) |
-| **1M DAU, 50k concurrent peak** | Stateless app behind an L7 LB with per-user edge rate limiting; CDN-cached catalog and availability (`s-maxage=5, stale-while-revalidate=30`); PgBouncer in transaction mode so connection count stays sane. For drops: edge-level virtual waiting room plus queue-based reservation (Redis Streams, SQS, or Kafka) plus sharded inventory per tier (N lanes per tier, lock contention drops by N). Hot-tier lock contention is the ceiling. Sharding is the fix. | [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
-| **Booking p95 < 500 ms** | Analytical budget: about 65 to 75 ms p50 and about 100 ms p95 uncontended, comfortably under 500 ms. Already implemented: payment runs **outside** the reservation transaction (no locks held during the 50 ms call); deterministic lock order (zero deadlock retry overhead); indexes on `UNIQUE (user_id, idempotency_key)` and `UNIQUE (ticket_tier_id)`; money as integer cents. Under contention, `1 / commit_latency` is about 1000 reservations/s per hot tier; above that, shard the tier. Load-test with `k6` or `vegeta` before claiming the number holds. | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) |
+| Requirement                     | How it would be achieved                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Where discussed                              |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **99.99% availability**         | Managed Multi-AZ Postgres primary with synchronous standby (30 to 60 s failover); 3 or more stateless app replicas across 2 or more AZs behind a regional LB; rolling deploys gated on the implemented `/api/health/ready` probe and graceful shutdown; PITR backups with monthly restore drills; Pino logs shipped to an aggregator; Prometheus metrics and OpenTelemetry tracing; SLO-based alerting (not raw error rate). Four nines is about 52 min/yr. Budget breakdown included.                                                                               | [`docs/RELIABILITY.md`](docs/RELIABILITY.md) |
+| **1M DAU, 50k concurrent peak** | Stateless app behind an L7 LB with per-user edge rate limiting; CDN-cached catalog and availability (`s-maxage=5, stale-while-revalidate=30`); PgBouncer in transaction mode so connection count stays sane. For drops: edge-level virtual waiting room plus queue-based reservation (Redis Streams, SQS, or Kafka) plus sharded inventory per tier (N lanes per tier, lock contention drops by N). Hot-tier lock contention is the ceiling. Sharding is the fix.                                                                                                    | [`docs/SCALABILITY.md`](docs/SCALABILITY.md) |
+| **Booking p95 < 500 ms**        | Analytical budget: about 65 to 75 ms p50 and about 100 ms p95 uncontended, comfortably under 500 ms. Already implemented: payment runs **outside** the reservation transaction (no locks held during the 50 ms call); deterministic lock order (zero deadlock retry overhead); indexes on `UNIQUE (user_id, idempotency_key)` and `UNIQUE (ticket_tier_id)`; money as integer cents. Under contention, `1 / commit_latency` is about 1000 reservations/s per hot tier; above that, shard the tier. Load-test with `k6` or `vegeta` before claiming the number holds. | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) |
 
 ---
 
@@ -139,15 +126,15 @@ Open http://localhost:5173.
 
 Documented in [`.env.example`](.env.example).
 
-| Var | Default | Meaning |
-| --- | --- | --- |
-| `PORT` | `3000` | API listen port |
-| `DATABASE_URL` | `postgres://booking:booking@localhost:5432/booking` | Postgres connection |
-| `LOG_LEVEL` | `info` | Pino log level |
-| `RESERVATION_TTL_SECONDS` | `600` | How long a PENDING booking survives before the sweeper releases it |
-| `RATE_LIMIT_BOOKINGS_PER_MIN` | `60` | In-process rate limit on `POST /api/bookings` |
-| `PAYMENT_DEFAULT_OUTCOME` | `success` | Simulation default when request omits `payment.outcome` |
-| `PAYMENT_LATENCY_MS` | `50` | Simulated payment-provider latency |
+| Var                           | Default                                             | Meaning                                                            |
+| ----------------------------- | --------------------------------------------------- | ------------------------------------------------------------------ |
+| `PORT`                        | `3000`                                              | API listen port                                                    |
+| `DATABASE_URL`                | `postgres://booking:booking@localhost:5432/booking` | Postgres connection                                                |
+| `LOG_LEVEL`                   | `info`                                              | Pino log level                                                     |
+| `RESERVATION_TTL_SECONDS`     | `600`                                               | How long a PENDING booking survives before the sweeper releases it |
+| `RATE_LIMIT_BOOKINGS_PER_MIN` | `60`                                                | In-process rate limit on `POST /api/bookings`                      |
+| `PAYMENT_DEFAULT_OUTCOME`     | `success`                                           | Simulation default when request omits `payment.outcome`            |
+| `PAYMENT_LATENCY_MS`          | `50`                                                | Simulated payment-provider latency                                 |
 
 ---
 
@@ -155,15 +142,15 @@ Documented in [`.env.example`](.env.example).
 
 Full contract in [`docs/API_DESIGN.md`](docs/API_DESIGN.md). Summary:
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/api/health` | Liveness |
-| GET | `/api/health/ready` | Readiness (`SELECT 1`) |
-| GET | `/api/tickets` | Catalog |
-| GET | `/api/tickets/availability` | Current availability per tier (not authoritative; booking API re-checks under lock) |
-| POST | `/api/bookings` | Create or idempotently replay a booking |
-| GET | `/api/bookings/:id` | Full booking |
-| GET | `/api/bookings/:id/status` | Status only |
+| Method | Path                        | Purpose                                                                             |
+| ------ | --------------------------- | ----------------------------------------------------------------------------------- |
+| GET    | `/api/health`               | Liveness                                                                            |
+| GET    | `/api/health/ready`         | Readiness (`SELECT 1`)                                                              |
+| GET    | `/api/tickets`              | Catalog                                                                             |
+| GET    | `/api/tickets/availability` | Current availability per tier (not authoritative; booking API re-checks under lock) |
+| POST   | `/api/bookings`             | Create or idempotently replay a booking                                             |
+| GET    | `/api/bookings/:id`         | Full booking                                                                        |
+| GET    | `/api/bookings/:id/status`  | Status only                                                                         |
 
 Response envelope: `{ "data": ... }` on success, `{ "error": { "code", "message", "details?", "requestId?" } }` on failure. Every response carries an `X-Request-Id`.
 
@@ -272,16 +259,16 @@ npm --workspace frontend test                 # vitest + RTL
 
 The integration suite boots a fresh `postgres:16-alpine` container per run, applies the committed migrations, exercises the engine, and tears the container down. No side-effects on your dev database.
 
-| File | What it proves |
-| --- | --- |
-| `backend/tests/unit/booking-fingerprint.test.ts` | Request fingerprint is order-independent and payload-sensitive. |
+| File                                                       | What it proves                                                                                           |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `backend/tests/unit/booking-fingerprint.test.ts`           | Request fingerprint is order-independent and payload-sensitive.                                          |
 | `backend/tests/integration/concurrent-single-tier.spec.ts` | 20 parallel requests on VIP=1 produce exactly one CONFIRMED booking; payment failure restores inventory. |
-| `backend/tests/integration/concurrent-multi-tier.spec.ts` | 30 overlapping two-tier requests with reversed input order don't deadlock. |
-| `backend/tests/integration/idempotency.spec.ts` | Identical replay returns original; mutated replay returns 409; concurrent duplicates collapse to one. |
-| `backend/tests/integration/expiry.spec.ts` | Sweeper transitions PENDING to EXPIRED, restores inventory, idempotent. |
-| `backend/tests/integration/insufficient-inventory.spec.ts` | Multi-tier booking aborts atomically when any tier is short. |
-| `frontend/src/components/QuantitySelector.test.tsx` | Stepper caps at min(10, available); disabled at bounds. |
-| `frontend/src/components/TicketCatalog.test.tsx` | Disabled book button, failed-payment alert plus clear-on-change, confirmation state. |
+| `backend/tests/integration/concurrent-multi-tier.spec.ts`  | 30 overlapping two-tier requests with reversed input order don't deadlock.                               |
+| `backend/tests/integration/idempotency.spec.ts`            | Identical replay returns original; mutated replay returns 409; concurrent duplicates collapse to one.    |
+| `backend/tests/integration/expiry.spec.ts`                 | Sweeper transitions PENDING to EXPIRED, restores inventory, idempotent.                                  |
+| `backend/tests/integration/insufficient-inventory.spec.ts` | Multi-tier booking aborts atomically when any tier is short.                                             |
+| `frontend/src/components/QuantitySelector.test.tsx`        | Stepper caps at min(10, available); disabled at bounds.                                                  |
+| `frontend/src/components/TicketCatalog.test.tsx`           | Disabled book button, failed-payment alert plus clear-on-change, confirmation state.                     |
 
 ---
 
@@ -321,9 +308,3 @@ Each doc is explicit about what is implemented versus what is design intent. Not
 - **No zero-downtime migration tooling.** The migrator applies eagerly.
 - **Single implicit event.** No admin UI. Tiers are seeded once.
 - **Not deployed anywhere.** Docker Compose for local. See `docs/SCALABILITY.md` for the deployment story.
-
----
-
-## Contact
-
-Questions on the assignment: amars@techkraftinc.com (per the PDF).
